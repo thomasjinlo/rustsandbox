@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ss
+spec:
+  replicas: 3
+  serviceName: mesh
+  selector:
+    matchLabels:
+      app: mesh-node
+  template:
+    metadata:
+      labels:
+        app: mesh-node
+    spec:
+      containers:
+        - name: mesh-node
+          image: peerdiscovery:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
