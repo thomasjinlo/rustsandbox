@@ -6,7 +6,7 @@ enum Color {
     Black,
 }
 
-type PieceId = uweight;
+type PieceId = usize;
 
 struct Piece {
     // piece tree attributes
@@ -22,9 +22,9 @@ struct Piece {
     // create a nil piece in pos 0 in pieces vector
     // set weight to 0 and only use it for parent of root
     // and all leaf nodes
-    p: Option<uweight>,
-    l: Option<uweight>,
-    r: Option<uweight>,
+    p: Option<usize>,
+    l: Option<usize>,
+    r: Option<usize>,
 }
 
 impl Piece {
@@ -38,9 +38,9 @@ struct PieceTree {
     buffer: String,
 
     // rb tree attributes
-    root: Option<uweight>,
+    root: Option<usize>,
     pieces: Vec<Piece>,
-    free: Vec<uweight>,
+    free: Vec<usize>,
 }
 
 impl PieceTree {
@@ -53,7 +53,7 @@ impl PieceTree {
     //     x                 a   y
     //    / \                   /
     //   a   b                 b
-    fn left_rotate(&mut self, x: uweight) {
+    fn left_rotate(&mut self, x: usize) {
         // set y
         let Some(y) = self.pieces[x].r else { return };
 
@@ -88,7 +88,7 @@ impl PieceTree {
     //     x                 a   y
     //    / \                   /
     //   a   b                 b
-    fn right_rotate(&mut self, y: uweight) {
+    fn right_rotate(&mut self, y: usize) {
         // set x
         let Some(x) = self.pieces[y].l else { return };
 
@@ -114,7 +114,7 @@ impl PieceTree {
         }
     }
 
-    fn search(&self, n: uweight, pos: u32) -> uweight {
+    fn search(&self, n: usize, pos: u32) -> usize {
         if self.pieces[n].contains(pos) {
             return n;
         } else if self.pieces[n].weight >= pos {
@@ -203,22 +203,28 @@ impl PieceTree {
     }
 
     fn rb_insert(&mut self, pos: u32, text: &str) {
-        // Phase 1 - Find insertion point by finding the piece that containse
+        // Order statistics modified insert
         //
         // 1. Find piece
         //
-        // Case: Piece contains position
-        // Split the piece
+        // Case: Found - pos is not end of buffer (split piece)
         //
-        // 1. Update found piece length to weight - pos
-        // 2. Update weight of ancestors to root
-        // 3. Insert new node (update weight during insert)
-        // 4. fixup
-        // 5. Insert last node
-        // 6. fixup
-
+        // 1. Reduce piece's length to piece.pos - pos
+        // 2. Update ancestor weights
+        // 3. Insert new piece
+        // 4. Fixup
+        // 5. Insert last piece
+        // 6. Fixup
+        //
+        // Case: No piece (on pos 0 or first insert)
+        //
+        // 1. Insert new piece
+        // 2. Fixup
+        //
+        // Case: Found piece ends at pos and piece's slice ends at end of buffer
+        //
+        // 1. Increment piece.length by text length
         let maybe_id = self.select_by_pos(self.root, pos);
-
         if maybe_id.is_none() {
             self.insert_piece(pos, text.len() as u32);
             return;
@@ -260,7 +266,7 @@ impl PieceTree {
     // p = parent
     // g = grandparent
     // u = uncle
-    fn rb_insert_fixup(&mut self, mut z: uweight) {
+    fn rb_insert_fixup(&mut self, mut z: usize) {
         while let Some(p) = self.pieces[z].p {
             if self.pieces[p].c != Color::Red {
                 break;
@@ -341,7 +347,7 @@ impl PieceTree {
         self.pieces[self.root.unwrap()].c = Color::Black;
     }
 
-    fn height(&self, n: Option<uweight>) -> u32 {
+    fn height(&self, n: Option<usize>) -> u32 {
         n.map_or(0, |n| {
             1 + self
                 .height(self.pieces[n].l)
@@ -350,7 +356,7 @@ impl PieceTree {
     }
 
     fn print_tree(&self) {
-        let col = 1uweight << self.height(self.root); // root's column: 2^height
+        let col = 1usize << self.height(self.root); // root's column: 2^height
         let mut ids = self
             .root
             .map_or_else(VecDeque::default, |r| VecDeque::from([(r, col, col / 2)]));
