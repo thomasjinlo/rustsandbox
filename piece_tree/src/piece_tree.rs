@@ -219,54 +219,62 @@ impl PieceTree {
 
     // Order statistics modified insert
     fn insert(&mut self, pos: u32, text: &str) {
-        let len = text.len() as u32;
-        let start = self.buffer.len() as u32;
-        self.buffer.push_str(text);
+        let text_len = text.len() as u32;
+        // length of physical buffer
+        let buf_len = self.buffer.len() as u32;
+        // length of text sequence
+        let seq_len = self.len;
 
-        // Case: No piece found (on pos 0 or first insert)
+        self.buffer.push_str(text);
+        self.len += text_len;
+
+        // maybe_id - id of the containing piece or or none.
+        // maybe_offset - split point for the containing piece or none.
         let (maybe_id, maybe_offset) = self.select(self.root, pos);
+
+        // Case 1: First insert or first inorder
         if maybe_id.is_none() {
-            self.insert_piece(pos, start, len);
+            self.insert_piece(pos, buf_len, text_len);
             return;
         }
 
+        // offset present iff id is present
         let id = maybe_id.unwrap();
         let offset = maybe_offset.unwrap();
 
-        // Case: Found piece ends at pos and piece's slice ends at end of buffer
+        // Case 2: Update piece length
         //
-        // This indicates the last node (far bottom right) and its span is at the
-        // end of the buffer.
-
-        if pos == self.len && self.pieces[id].start + self.pieces[id].len == start {
-            self.pieces[id].len += len;
+        // - Piece holds a span at the end of the buffer
+        // - Insertion is at the end of the logical text sequence
+        // - Offset is at end of the piece length
+        if self.pieces[id].start + self.pieces[id].len == buf_len
+            && pos == seq_len
+            && offset == self.pieces[id].len
+        {
+            self.pieces[id].len += text_len;
             return;
         }
 
-        // Last piece that cannot be appended to. Insert new node
-        if offset == self.pieces[id].len {
-            self.insert_piece(pos, start, len);
-            return;
-        }
-
-        // Case: Piece contains position (split piece)
-        //
-        // 1. Update piece len + ancestor sizes
+        // Case 3: Add new piece and split when offset < len
         let prev_len = self.pieces[id].len;
-        let tail_start = self.pieces[id].start + offset;
-        self.pieces[id].len = offset;
-        self.update_sizes(id, prev_len - offset);
+        let new_len = offset;
 
-        // 3. Insert new piece + fixup
-        let id = self.insert_piece(pos, start, len);
-        self.rb_fixup(id);
+        // This does nothing when new len == prev len
+        self.pieces[id].len = new_len;
+        self.update_sizes(id, prev_len - new_len);
 
-        // 5. Insert last piece + fixup
-        let id = self.insert_piece(pos + len, tail_start, prev_len - offset);
-        self.rb_fixup(id);
+        // Insert new piece
+        let new_id = self.insert_piece(pos, buf_len, text_len);
+        self.rb_fixup(new_id);
 
-        // TODO: decrement length for deletion
-        self.len += len;
+        // Add split piece
+        if new_len < prev_len {
+            let split_pos = pos + text_len;
+            let split_start = self.pieces[id].start + new_len;
+            let split_len = prev_len - new_len;
+            let id = self.insert_piece(split_pos, split_start, split_len);
+            self.rb_fixup(id);
+        }
     }
 
     // p = parent
